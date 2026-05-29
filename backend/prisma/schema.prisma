@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum Currency {
+  GBP
+  NGN
+  GHS
+  KES
+  USD
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  SETTLED
+  FAILED
+  REVERSED
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  firstName    String    @map("first_name")
+  lastName     String    @map("last_name")
+  phone        String?
+  kycStatus    KycStatus @default(PENDING) @map("kyc_status")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  wallets      Wallet[]
+  recipients   Recipient[]
+  sentTransactions Transaction[] @relation("SenderTransactions")
+  topUps       WalletTopUp[]
+
+  @@map("users")
+}
+
+model Wallet {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  currency  Currency
+  balance   Decimal  @default(0) @db.Decimal(18, 4)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id])
+  sentTx       Transaction[] @relation("SourceWallet")
+  topUps       WalletTopUp[]
+
+  @@unique([userId, currency])
+  @@map("wallets")
+}
+
+model Recipient {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  firstName     String   @map("first_name")
+  lastName      String   @map("last_name")
+  bankName      String   @map("bank_name")
+  accountNumber String   @map("account_number")
+  country       String
+  currency      Currency
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id])
+  transactions Transaction[]
+
+  @@map("recipients")
+}
+
+model Transaction {
+  id                     String            @id @default(uuid())
+  senderId               String            @map("sender_id")
+  recipientId            String            @map("recipient_id")
+  sourceWalletId         String            @map("source_wallet_id")
+  sourceAmount           Decimal           @map("source_amount") @db.Decimal(18, 4)
+  sourceCurrency         Currency          @map("source_currency")
+  destinationAmount      Decimal           @map("destination_amount") @db.Decimal(18, 4)
+  destinationCurrency    Currency          @map("destination_currency")
+  exchangeRate           Decimal           @map("exchange_rate") @db.Decimal(18, 6)
+  fee                    Decimal           @db.Decimal(18, 4)
+  status                 TransactionStatus @default(PENDING)
+  stripePaymentIntentId  String?           @map("stripe_payment_intent_id")
+  payoutReference        String?           @map("payout_reference")
+  failureReason          String?           @map("failure_reason")
+  createdAt              DateTime          @default(now()) @map("created_at")
+  updatedAt              DateTime          @updatedAt @map("updated_at")
+  settledAt              DateTime?         @map("settled_at")
+
+  sender      User      @relation("SenderTransactions", fields: [senderId], references: [id])
+  recipient   Recipient @relation(fields: [recipientId], references: [id])
+  sourceWallet Wallet   @relation("SourceWallet", fields: [sourceWalletId], references: [id])
+
+  @@map("transactions")
+}
+
+model WalletTopUp {
+  id                    String   @id @default(uuid())
+  userId                String   @map("user_id")
+  walletId              String   @map("wallet_id")
+  amount                Decimal  @db.Decimal(18, 4)
+  currency              Currency
+  stripePaymentIntentId String   @map("stripe_payment_intent_id")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id])
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@map("wallet_top_ups")
+}
+
+model ExchangeRate {
+  id             String   @id @default(uuid())
+  fromCurrency   Currency @map("from_currency")
+  toCurrency     Currency @map("to_currency")
+  rate           Decimal  @db.Decimal(18, 6)
+  feePercentage  Decimal  @map("fee_percentage") @db.Decimal(5, 4)
+  capturedAt     DateTime @default(now()) @map("captured_at")
+
+  @@map("exchange_rates")
+}
+
+// CrossPay's own internal holdings per currency (simulates nostro accounts)
+model InternalAccount {
+  id        String   @id @default(uuid())
+  currency  Currency @unique
+  balance   Decimal  @default(0) @db.Decimal(18, 4)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("internal_accounts")
+}
