@@ -13,7 +13,7 @@ const TICKER_ITEMS = [
 
 export default function RateTicker() {
   return (
-    <section className="bg-[#0D1B3E] py-5 mt-20">
+    <section className="bg-[#0D1B3E] py-5 mt-40">
       <div className="overflow-hidden">
         <div className="flex w-max animate-marquee items-center">
           {[...TICKER_ITEMS, ...TICKER_ITEMS].map((item, i) => (
